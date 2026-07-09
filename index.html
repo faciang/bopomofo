@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>生字戰鬥 RPG｜寫字打怪獸</title>
+<!-- 外部函式庫（UMD 全域版本） -->
+<script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.18.3/dist/index.js"></script>
+<style>
+  :root{
+    --ink:#1d2233;
+    --panel:#fffdf5;
+    --frame:#2b2f4a;
+    --sky1:#7ec9ff; --sky2:#cdefff;
+    --gold:#ffb703;
+    --hp:#ff5d5d; --exp:#3fca77;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body{ height:100%; }
+  body{
+    font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;
+    background:
+      repeating-linear-gradient(45deg,#20244080 0 12px,#1b1f3a80 12px 24px),
+      linear-gradient(#232746,#161a30);
+    color:var(--ink);
+    display:flex; justify-content:center;
+    min-height:100%;
+    padding:10px;
+  }
+  #game{
+    width:100%; max-width:760px;
+    background:var(--frame);
+    border-radius:14px;
+    padding:10px;
+    box-shadow:0 0 0 4px #14172b, 0 14px 40px rgba(0,0,0,.5);
+    display:flex; flex-direction:column; gap:10px;
+  }
+  /* ── 像素風面板 ── */
+  .panel{
+    background:var(--panel);
+    border-radius:8px;
+    box-shadow:
+      inset 0 0 0 3px #e8e2cf,
+      0 4px 0 #14172b;
+    padding:10px;
+  }
+
+  /* ── 頂部狀態列 ── */
+  #statusBar{ display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; }
+  #lvBadge{
+    background:var(--gold); color:#5a3d00;
+    font-weight:900; font-size:15px;
+    border-radius:8px; padding:6px 10px;
+    box-shadow:0 3px 0 #b57e00;
+    white-space:nowrap;
+  }
+  .bars{ flex:1 1 180px; min-width:150px; display:flex; flex-direction:column; gap:4px; }
+  .barLabel{ font-size:11px; font-weight:700; color:#555; display:flex; justify-content:space-between; }
+  .barOuter{ height:12px; background:#d9d3c0; border-radius:6px; overflow:hidden; box-shadow:inset 0 2px 3px rgba(0,0,0,.2); }
+  .barInner{ height:100%; width:100%; transition:width .35s; border-radius:6px; }
+  #hpBar{ background:linear-gradient(#ff8a8a,#ff5d5d); }
+  #expBar{ background:linear-gradient(#7be3a2,#3fca77); }
+  .statChips{ display:flex; gap:6px; flex-wrap:wrap; }
+  .chip{
+    background:#eef1ff; border-radius:6px; padding:4px 8px;
+    font-size:12px; font-weight:800; color:#33406e;
+    box-shadow:inset 0 0 0 2px #ccd4f5;
+    white-space:nowrap;
+  }
+  .btnRow{ display:flex; gap:6px; margin-left:auto; }
+  button{
+    font-family:inherit; font-weight:800; font-size:13px;
+    border:none; border-radius:8px; cursor:pointer;
+    padding:8px 12px; color:#fff;
+    box-shadow:0 3px 0 rgba(0,0,0,.35);
+    transition:transform .05s;
+  }
+  button:active{ transform:translateY(2px); box-shadow:0 1px 0 rgba(0,0,0,.35); }
+  .btnBlue{ background:#4c6ef5; }
+  .btnGold{ background:#f59f00; }
+  .btnGreen{ background:#37b24d; }
+  .btnGray{ background:#868e96; }
+  .btnRed{ background:#f03e3e; }
+
+  /* ── 中央戰鬥區 ── */
+  #battleWrap{ padding:0; overflow:hidden; position:relative; }
+  #battleCanvas{ display:block; width:100%; height:auto; image-rendering:pixelated; border-radius:8px; }
+  #overlay{
+    position:absolute; inset:0; display:none;
+    background:rgba(20,23,43,.72);
+    align-items:center; justify-content:center; flex-direction:column; gap:12px;
+    color:#fff; text-align:center; border-radius:8px; z-index:5;
+  }
+  #overlay h2{ font-size:26px; text-shadow:0 3px 0 #000; }
+  #overlay p{ font-size:14px; opacity:.9; }
+
+  /* ── 底部練字區 ── */
+  #practice{ display:flex; flex-direction:column; gap:10px; }
+  #zhuyinRow{
+    display:flex; gap:10px; justify-content:center; flex-wrap:wrap;
+    min-height:96px; align-items:stretch;
+  }
+  .charCard{
+    background:#f6f3e7; border-radius:10px; padding:8px 10px;
+    box-shadow:inset 0 0 0 2px #ddd6bd;
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+    min-width:78px;
+  }
+  .charCard.current{ box-shadow:inset 0 0 0 3px var(--gold); background:#fff8e1; }
+  .charCard .glyph{
+    font-size:34px; font-weight:900; line-height:1.15;
+    color:#c9c2a8; /* 未完成時顯示問號的顏色 */
+  }
+  .charCard.done .glyph{ color:#2f9e44; }
+  .charCard .zy{
+    font-size:20px; font-weight:900; color:#1d2233; letter-spacing:2px;
+    white-space:nowrap;
+  }
+  .charCard .zy.fallback{ color:#b04a00; font-size:14px; }
+
+  #writerArea{ display:flex; flex-direction:column; align-items:center; gap:8px; }
+  #writerFrame{
+    background:#fff; border-radius:12px;
+    box-shadow:inset 0 0 0 3px #cdd5e8, 0 4px 0 #14172b;
+    padding:6px; touch-action:none; position:relative;
+  }
+  #writerTarget{ width:250px; height:250px; touch-action:none; }
+  #writerMsg{
+    position:absolute; inset:6px; display:none;
+    align-items:center; justify-content:center; text-align:center;
+    background:#fffef7f0; border-radius:8px; font-weight:800; color:#555;
+    font-size:14px; padding:10px; flex-direction:column; gap:10px;
+  }
+  #writerBtns{ display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+  #hudMsg{ text-align:center; font-size:13px; font-weight:800; color:#5c5644; min-height:18px; }
+
+  /* ── 對話框 ── */
+  .modalBack{
+    position:fixed; inset:0; background:rgba(10,12,25,.66);
+    display:none; align-items:center; justify-content:center; z-index:50; padding:14px;
+  }
+  .modal{
+    background:var(--panel); border-radius:12px; width:100%; max-width:440px;
+    padding:16px; box-shadow:0 6px 0 #14172b, 0 20px 60px rgba(0,0,0,.5);
+    display:flex; flex-direction:column; gap:12px;
+  }
+  .modal h3{ font-size:18px; color:#2b2f4a; }
+  .modal textarea{
+    width:100%; min-height:110px; resize:vertical;
+    font-family:inherit; font-size:15px; padding:10px;
+    border:2px solid #d5cfba; border-radius:8px; background:#fffdf2;
+  }
+  .modal .hint{ font-size:12px; color:#777; line-height:1.6; }
+  .shopItem{
+    display:flex; align-items:center; gap:10px;
+    background:#f6f3e7; border-radius:10px; padding:10px;
+    box-shadow:inset 0 0 0 2px #ddd6bd;
+  }
+  .shopItem .icon{ font-size:26px; }
+  .shopItem .info{ flex:1; }
+  .shopItem .info b{ display:block; font-size:14px; }
+  .shopItem .info span{ font-size:12px; color:#777; }
+
+  /* ── 提示泡泡 ── */
+  #toast{
+    position:fixed; left:50%; bottom:22px; transform:translateX(-50%) translateY(80px);
+    background:#2b2f4a; color:#fff; font-weight:800; font-size:14px;
+    padding:10px 18px; border-radius:99px; opacity:0;
+    transition:all .3s; z-index:99; pointer-events:none; max-width:90vw; text-align:center;
+  }
+  #toast.show{ transform:translateX(-50%) translateY(0); opacity:1; }
+
+  @media (max-width:480px){
+    #writerTarget{ width:220px; height:220px; }
+    .charCard{ min-width:64px; padding:6px 8px; }
+    .charCard .glyph{ font-size:28px; }
+    .charCard .zy{ font-size:17px; }
+  }
+</style>
+</head>
+<body>
+<div id="game">
+
+  <!-- 頂部狀態列 -->
+  <div id="statusBar" class="panel">
+    <div id="lvBadge">Lv.1</div>
+    <div class="bars">
+      <div class="barLabel"><span>HP</span><span id="hpText">30 / 30</span></div>
+      <div class="barOuter"><div class="barInner" id="hpBar"></div></div>
+      <div class="barLabel"><span>EXP</span><span id="expText">0 / 35</span></div>
+      <div class="barOuter"><div class="barInner" id="expBar"></div></div>
+    </div>
+    <div class="statChips">
+      <div class="chip">⚔️ ATK <span id="atkText">5</span></div>
+      <div class="chip">🛡️ DEF <span id="defText">1</span></div>
+      <div class="chip">⭐ 積分 <span id="ptsText">0</span></div>
+    </div>
+    <div class="btnRow">
+      <button class="btnBlue" id="btnParent">👪 家長設定</button>
+      <button class="btnGold" id="btnShop">🛒 道具商店</button>
+    </div>
+  </div>
+
+  <!-- 中央戰鬥區 -->
+  <div id="battleWrap" class="panel">
+    <canvas id="battleCanvas" width="720" height="270"></canvas>
+    <div id="overlay">
+      <h2 id="overlayTitle"></h2>
+      <p id="overlayText"></p>
+      <button class="btnGreen" id="overlayBtn">繼續冒險！</button>
+    </div>
+  </div>
+
+  <!-- 底部練字區 -->
+  <div id="practice" class="panel">
+    <div id="zhuyinRow"></div>
+    <div id="writerArea">
+      <div id="writerFrame">
+        <div id="writerTarget"></div>
+        <div id="writerMsg"></div>
+      </div>
+      <div id="writerBtns">
+        <button class="btnGreen" id="btnHint">💡 看筆順示範</button>
+        <button class="btnGray" id="btnSkip" style="display:none">⏭️ 跳過此字</button>
+      </div>
+      <div id="hudMsg">依照注音，寫出正確的國字，攻擊怪物吧！</div>
+    </div>
+  </div>
+</div>
+
+<!-- 家長設定 -->
+<div class="modalBack" id="parentModal">
+  <div class="modal">
+    <h3>👪 家長設定：生字題庫</h3>
+    <div class="hint" style="background:#fff4d6; border-radius:8px; padding:8px 10px;">
+      📚 <b>快速帶入年級字表</b>（依國小課程常見程度整理的參考字表；各出版社版本每年不同，帶入後可自行增刪，對照課本調整）
+      <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+        <select id="presetSel" style="flex:1; min-width:140px; font-family:inherit; font-size:14px; font-weight:700; padding:8px; border:2px solid #d5cfba; border-radius:8px; background:#fffdf2;">
+          <option value="g1">一年級（基礎字）</option>
+          <option value="g2">二年級（常用字）</option>
+          <option value="g3">三年級（生活詞語）</option>
+          <option value="g4">四年級（進階詞語）</option>
+          <option value="g5">五年級（高階詞語）</option>
+          <option value="g6">六年級（挑戰詞語）</option>
+        </select>
+        <button class="btnBlue" id="btnPreset">帶入編輯框</button>
+      </div>
+    </div>
+    <div class="hint">
+      請輸入要練習的<b>國字或詞彙</b>（不需要輸入注音，注音會自動產生）。<br>
+      多筆之間用逗號分隔，例如：<b>大, 小, 中文, 學生, 快樂</b>。<br>
+      題目會<b>依照您輸入的順序</b>逐一出現，寫完一輪後從頭循環。
+    </div>
+    <textarea id="wordInput" placeholder="例如：大, 小, 山, 水, 中文, 學生"></textarea>
+    <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+      <button class="btnGray" id="btnDefaultWords">恢復預設題庫</button>
+      <button class="btnGray" id="btnParentClose">取消</button>
+      <button class="btnGreen" id="btnParentSave">儲存題庫</button>
+    </div>
+  </div>
+</div>
+
+<!-- 道具商店 -->
+<div class="modalBack" id="shopModal">
+  <div class="modal">
+    <h3>🛒 道具商店（目前積分：<span id="shopPts">0</span> ⭐）</h3>
+    <div class="shopItem">
+      <div class="icon">🧪</div>
+      <div class="info"><b>體力藥水（30 ⭐）</b><span>立即恢復 20 點 HP</span></div>
+      <button class="btnGreen" data-buy="potion">購買</button>
+    </div>
+    <div class="shopItem">
+      <div class="icon">💪</div>
+      <div class="info"><b>力量手環（80 ⭐）</b><span>永久提升 ATK +1</span></div>
+      <button class="btnGreen" data-buy="atk">購買</button>
+    </div>
+    <div class="shopItem">
+      <div class="icon">🛡️</div>
+      <div class="info"><b>鐵盾（80 ⭐）</b><span>永久提升 DEF +1</span></div>
+      <button class="btnGreen" data-buy="def">購買</button>
+    </div>
+    <div style="display:flex; justify-content:flex-end;">
+      <button class="btnGray" id="btnShopClose">關閉</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ================================================================
+   生字戰鬥 RPG — 單一 HTML 檔
+   圖形：Canvas 程式繪製點陣圖　音效：Web Audio 合成
+   筆順測驗：Hanzi Writer　注音：pinyin-pro 拼音 → 自建轉換表
+================================================================ */
+
+/* ───────────────────────────────
+   0. 小工具
+─────────────────────────────── */
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const randInt = (a,b)=>a+Math.floor(Math.random()*(b-a+1));
+function toast(msg, ms=2200){
+  const t=$("toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(toast._tm); toast._tm=setTimeout(()=>t.classList.remove("show"),ms);
+}
+const isCJK = ch => /[\u3400-\u9FFF\uF900-\uFAFF]/.test(ch);
+
+/* ───────────────────────────────
+   1. 外部函式庫偵測（含 fallback）
+─────────────────────────────── */
+const HZ = window.HanziWriter || null;
+function detectPinyinFn(){
+  // 正常情況：window.pinyinPro.pinyin
+  if (window.pinyinPro && typeof window.pinyinPro.pinyin === "function")
+    return window.pinyinPro.pinyin.bind(window.pinyinPro);
+  // 相容處理：掃描全域，尋找具有 pinyin 函式的物件
+  try{
+    for (const k of Object.getOwnPropertyNames(window)){
+      const v = window[k];
+      if (v && typeof v === "object" && typeof v.pinyin === "function"){
+        console.warn("[pinyin] 於全域變數 window."+k+" 找到 pinyin 函式");
+        return v.pinyin.bind(v);
+      }
+    }
+  }catch(e){}
+  return null;
+}
+const pinyinFn = detectPinyinFn();
+if (!pinyinFn) console.error("[pinyin] 找不到 pinyin-pro，注音將以「？」顯示");
+if (!HZ)       console.error("[HanziWriter] 找不到 Hanzi Writer，筆順測驗無法使用");
+
+/* ───────────────────────────────
+   2. 拼音 → 注音（核心轉換）
+─────────────────────────────── */
+const ZY_INITIALS = { zh:"ㄓ", ch:"ㄔ", sh:"ㄕ", b:"ㄅ", p:"ㄆ", m:"ㄇ", f:"ㄈ",
+  d:"ㄉ", t:"ㄊ", n:"ㄋ", l:"ㄌ", g:"ㄍ", k:"ㄎ", h:"ㄏ",
+  j:"ㄐ", q:"ㄑ", x:"ㄒ", r:"ㄖ", z:"ㄗ", c:"ㄘ", s:"ㄙ" };
+
+const ZY_FINALS = {
+  a:"ㄚ", o:"ㄛ", e:"ㄜ", "ê":"ㄝ",
+  ai:"ㄞ", ei:"ㄟ", ao:"ㄠ", ou:"ㄡ",
+  an:"ㄢ", en:"ㄣ", ang:"ㄤ", eng:"ㄥ", ong:"ㄨㄥ", er:"ㄦ",
+  i:"ㄧ", ia:"ㄧㄚ", io:"ㄧㄛ", ie:"ㄧㄝ", iao:"ㄧㄠ", iu:"ㄧㄡ", iou:"ㄧㄡ",
+  ian:"ㄧㄢ", in:"ㄧㄣ", iang:"ㄧㄤ", ing:"ㄧㄥ", iong:"ㄩㄥ",
+  u:"ㄨ", ua:"ㄨㄚ", uo:"ㄨㄛ", uai:"ㄨㄞ", ui:"ㄨㄟ", uei:"ㄨㄟ",
+  uan:"ㄨㄢ", un:"ㄨㄣ", uen:"ㄨㄣ", uang:"ㄨㄤ", ueng:"ㄨㄥ",
+  "ü":"ㄩ", "üe":"ㄩㄝ", "üan":"ㄩㄢ", "ün":"ㄩㄣ"
+};
+
+/* 整體認讀音節（含 y/w 開頭與捲舌/平舌空韻） */
+const ZY_WHOLE = {
+  zhi:"ㄓ", chi:"ㄔ", shi:"ㄕ", ri:"ㄖ", zi:"ㄗ", ci:"ㄘ", si:"ㄙ",
+  yi:"ㄧ", ya:"ㄧㄚ", yo:"ㄧㄛ", ye:"ㄧㄝ", yao:"ㄧㄠ", you:"ㄧㄡ",
+  yan:"ㄧㄢ", yin:"ㄧㄣ", yang:"ㄧㄤ", ying:"ㄧㄥ", yong:"ㄩㄥ",
+  wu:"ㄨ", wa:"ㄨㄚ", wo:"ㄨㄛ", wai:"ㄨㄞ", wei:"ㄨㄟ",
+  wan:"ㄨㄢ", wen:"ㄨㄣ", wang:"ㄨㄤ", weng:"ㄨㄥ",
+  yu:"ㄩ", yue:"ㄩㄝ", yuan:"ㄩㄢ", yun:"ㄩㄣ",
+  a:"ㄚ", o:"ㄛ", e:"ㄜ", "ê":"ㄝ", ai:"ㄞ", ei:"ㄟ", ao:"ㄠ", ou:"ㄡ",
+  an:"ㄢ", en:"ㄣ", ang:"ㄤ", eng:"ㄥ", er:"ㄦ", n:"ㄣ", ng:"ㄫ"
+};
+
+const ZY_TONE = { 1:"", 2:"ˊ", 3:"ˇ", 4:"ˋ" };
+
+/**
+ * 將單一帶調號拼音音節（如 "zhong1"）轉為注音（如 "ㄓㄨㄥ"）。
+ * 轉換失敗回傳 null。
+ */
+function pinyinSylToZhuyin(syl){
+  if (!syl) return null;
+  let s = String(syl).trim().toLowerCase()
+            .replace(/u:/g,"ü").replace(/v/g,"ü");
+  const m = s.match(/^([a-zü ê]+?)([0-5])?$/);
+  if (!m) return null;
+  let base = m[1], tone = m[2]===undefined ? 5 : +m[2];
+  if (tone===0) tone=5;
+
+  let body = null;
+  if (ZY_WHOLE[base]){                       // 整體認讀
+    body = ZY_WHOLE[base];
+  } else {
+    // 找聲母（zh/ch/sh 優先比對）
+    let ini = "";
+    for (const cand of ["zh","ch","sh"]) if (base.startsWith(cand)){ ini=cand; break; }
+    if (!ini && ZY_INITIALS[base[0]]) ini = base[0];
+    let fin = base.slice(ini.length);
+    // ㄐㄑㄒ 後的 u 實為 ü（ju→ㄐㄩ、jun→ㄐㄩㄣ、juan→ㄐㄩㄢ、jue→ㄐㄩㄝ）
+    if ((ini==="j"||ini==="q"||ini==="x") && fin[0]==="u") fin = "ü"+fin.slice(1);
+    // n / l 之後的 ue 亦為 üe（如 lüe 常寫作 lue/lve）
+    if ((ini==="n"||ini==="l") && fin==="ue") fin = "üe";
+    if (ini && ZY_FINALS[fin]!==undefined){
+      body = ZY_INITIALS[ini] + ZY_FINALS[fin];
+    } else if (!ini && ZY_FINALS[base]!==undefined){
+      body = ZY_FINALS[base];
+    }
+  }
+  if (!body) return null;
+
+  // 聲調：輕聲加在前面；其餘標在後面（1 聲不標）
+  let out = (tone===5) ? "˙"+body : body + (ZY_TONE[tone]||"");
+  // 自我驗證：不得含英文字母
+  if (/[a-z]/i.test(out)){
+    console.warn("[zhuyin] 驗證失敗：", syl, "→", out);
+    return null;
+  }
+  return out;
+}
+
+/**
+ * 取得一個詞每個字的注音。
+ * 回傳陣列，每項 { zy: 注音字串或null, py: 原始拼音, ok: 是否成功 }
+ */
+function wordToZhuyin(word){
+  const chars = Array.from(word);
+  if (!pinyinFn){
+    return chars.map(()=>({ zy:null, py:"？", ok:false }));
+  }
+  let arr = [];
+  try{
+    arr = pinyinFn(word, { type:"array", toneType:"num" }) || [];
+  }catch(e){
+    console.error("[pinyin] 轉換錯誤：", e);
+  }
+  return chars.map((ch,i)=>{
+    const py = arr[i] || "";
+    const zy = pinyinSylToZhuyin(py);
+    if (!zy) console.warn("[zhuyin] 音節查表失敗，改顯示拼音：", ch, py);
+    return { zy, py: py || "？", ok: !!zy };
+  });
+}
+
+/* 啟動時自我檢測（結果印在 console） */
+(function selfTestZhuyin(){
+  const cases = { zhong1:"ㄓㄨㄥ", wen2:"ㄨㄣˊ", xue2:"ㄒㄩㄝˊ", yuan2:"ㄩㄢˊ",
+    yi1:"ㄧ", wu3:"ㄨˇ", shi4:"ㄕˋ", zi5:"˙ㄗ", ju4:"ㄐㄩˋ", qun2:"ㄑㄩㄣˊ",
+    lv4:"ㄌㄩˋ", niu2:"ㄋㄧㄡˊ", gui1:"ㄍㄨㄟ", jiong3:"ㄐㄩㄥˇ", er4:"ㄦˋ" };
+  let pass=0, total=0;
+  for (const k in cases){ total++;
+    const got = pinyinSylToZhuyin(k);
+    if (got===cases[k]) pass++;
+    else console.warn("[zhuyin自測] "+k+" 期望 "+cases[k]+"，實得 "+got);
+  }
+  console.log("[zhuyin自測] 通過 "+pass+"/"+total);
+})();
+
+/* ───────────────────────────────
+   3. Web Audio 合成音效
+─────────────────────────────── */
+let AC = null;
+function audio(){ 
+  if (!AC){ try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+  if (AC && AC.state==="suspended") AC.resume();
+  return AC;
+}
+document.addEventListener("pointerdown", ()=>audio(), { once:false });
+
+function tone(freq, t0, dur, type="square", vol=0.16, slide=0){
+  const ac = audio(); if(!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, ac.currentTime+t0);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30,freq+slide), ac.currentTime+t0+dur);
+  g.gain.setValueAtTime(vol, ac.currentTime+t0);
+  g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime+t0+dur);
+  o.connect(g).connect(ac.destination);
+  o.start(ac.currentTime+t0); o.stop(ac.currentTime+t0+dur+0.05);
+}
+const sfx = {
+  stroke: ()=> tone(880, 0, .07, "sine", .12),                       // 寫對一畫
+  correct:()=>{ tone(660,0,.09,"square",.14); tone(990,.09,.14,"square",.14); }, // 寫對整字
+  attack: ()=>{ tone(220,0,.08,"sawtooth",.2,-120); tone(520,.05,.12,"square",.16,300); }, // 攻擊
+  hurt:   ()=>{ tone(140,0,.18,"sawtooth",.22,-80); },               // 受傷
+  levelup:()=>{ [523,659,784,1047].forEach((f,i)=>tone(f,i*.11,.16,"triangle",.18)); }, // 升級
+  win:    ()=>{ [392,523,659,784].forEach((f,i)=>tone(f,i*.1,.14,"square",.15)); tone(1047,.42,.3,"triangle",.18); },
+  buy:    ()=>{ tone(784,0,.08,"triangle",.15); tone(1175,.08,.12,"triangle",.15); },
+  miss:   ()=> tone(200,0,.12,"sine",.1,-60)
+};
+
+/* ───────────────────────────────
+   4. 點陣圖資料（角色 + 10 種怪物）
+─────────────────────────────── */
+function normRows(rows){ // 防呆：每列補齊/裁切成 16 字元
+  const out=[]; for(let i=0;i<16;i++){ let r=rows[i]||""; r=(r+"................").slice(0,16); out.push(r); }
+  return out;
+}
+const HERO = { palette:{ C:"#e8443f", H:"#3b6fd4", A:"#4f86ec", F:"#ffd9a0", E:"#22232e", S:"#dbe2ec", T:"#8a5a2b" },
+rows: normRows([
+"......CC........",
+".....HHHH.......",
+"....HHHHHH......",
+"....HFFFFH......",
+"....HFEFEH......",
+"....HFFFFH..S...",
+".....AAAA...S...",
+"....AAAAAA..S...",
+"...FAAAAAAF.S...",
+"...F.AAAA.FSS...",
+".....AAAA..T....",
+"....AA..AA......",
+"....A....A......",
+"....T....T......",
+"...TT....TT.....",
+"................"])};
+
+const MONSTERS = [
+{ id:"slime",   name:"果凍史萊姆", tier:1, baseAtk:3,
+  palette:{ G:"#59d15f", D:"#2f9e46", W:"#ffffff", B:"#203020", M:"#2f6e3a" },
+  rows: normRows([
+"................",
+"................",
+"................",
+"......GGGG......",
+"....GGGGGGGG....",
+"...GGGGGGGGGG...",
+"..GGWWGGGGWWGG..",
+"..GWBBWGGWBBWG..",
+"..GGGGGGGGGGGG..",
+".GGGGGGGGGGGGGG.",
+".GGGGMMMMMMGGGG.",
+".GGGGGGGGGGGGGG.",
+".DGGGGGGGGGGGGD.",
+"..DDGGGGGGGGDD..",
+"...DDDDDDDDDD...",
+"................"])},
+{ id:"bat",     name:"紫翼蝙蝠", tier:1, baseAtk:4,
+  palette:{ P:"#8b5cf6", D:"#5b21b6", E:"#ffd43b", F:"#ffffff" },
+  rows: normRows([
+"................",
+"..P..........P.",
+".PPP........PPP.",
+".PPPP......PPPP.",
+".PPPPP.PP.PPPPP.",
+".PPDPPPPPPPPDPP.",
+"..PPPPPPPPPPPP..",
+"..PPEPPPPPPEPP..",
+"...PPPPPPPPPP...",
+"...PPFPPPPFPP...",
+"....PP.PP.PP....",
+"....P......P....",
+"................",
+"................",
+"................",
+"................"])},
+{ id:"mush",    name:"搗蛋蘑菇", tier:2, baseAtk:5,
+  palette:{ R:"#ef4444", W:"#ffffff", S:"#fde9c8", E:"#3a2a1a", K:"#c2410c" },
+  rows: normRows([
+"................",
+".....RRRRRR.....",
+"...RRRRRRRRRR...",
+"..RRWWRRRRWWRR..",
+".RRRWWRRRRWWRRR.",
+".RRRRRRWWRRRRRR.",
+".RRRRRRWWRRRRRR.",
+".KRRRRRRRRRRRRK.",
+"..KKKKKKKKKKKK..",
+"....SSSSSSSS....",
+"....SESSSSES....",
+"....SSSSSSSS....",
+"....SSSSSSSS....",
+"...SSSSSSSSSS...",
+"................",
+"................"])},
+{ id:"spider",  name:"黑毛蜘蛛", tier:2, baseAtk:6,
+  palette:{ B:"#3a3a44", L:"#23232c", R:"#ff5252" },
+  rows: normRows([
+"................",
+"..L....LL....L..",
+"..L...LLLL...L..",
+"..LL..LLLL..LL..",
+"...L.LLLLLL.L...",
+".LLLLBBBBBBLLLL.",
+"...LBBRBBRBBL...",
+".LLLBBBBBBBBLLL.",
+"...LBBBBBBBBL...",
+".LL.BBBBBBBB.LL.",
+".L..LBBBBBBL..L.",
+"....L..LL..L....",
+"...L........L...",
+"................",
+"................",
+"................"])},
+{ id:"fire",    name:"火焰精靈", tier:3, baseAtk:7,
+  palette:{ Y:"#ffe066", O:"#ff922b", R:"#e8590c", E:"#4a1a00", M:"#7a2d00" },
+  rows: normRows([
+".......RR.......",
+"....R..RR..R....",
+"....RR.RR.RR....",
+".....RRRRRR.....",
+"....RROOOORR....",
+"...RROOOOOORR...",
+"..RROOYYYYOORR..",
+"..ROOYYYYYYOOR..",
+".RROYYYYYYYYORR.",
+".ROOYEEYYEEYOOR.",
+".ROOYYYYYYYYOOR.",
+".RROOYYMMYYOORR.",
+"..RROOYYYYOORR..",
+"...RROOOOOORR...",
+"....RRRRRRRR....",
+"................"])},
+{ id:"skel",    name:"喀喀骷髏", tier:3, baseAtk:8,
+  palette:{ W:"#f4f4f0", G:"#c9c9bd", E:"#1b1b1b" },
+  rows: normRows([
+".....WWWWWW.....",
+"....WWWWWWWW....",
+"....WWWWWWWW....",
+"....WEEWWEEW....",
+"....WWWWWWWW....",
+".....WGGGGW.....",
+"......WWWW......",
+".....WWWWWW.....",
+"....W.WWWW.W....",
+"....W.WWWW.W....",
+"....G.WWWW.G....",
+"......WWWW......",
+".....WW..WW.....",
+".....W....W.....",
+"....GG....GG....",
+"................"])},
+{ id:"ghost",   name:"飄飄幽靈", tier:3, baseAtk:8,
+  palette:{ B:"#bfe3ff", D:"#7fb8e8", E:"#204060", M:"#204060" },
+  rows: normRows([
+"................",
+".....BBBBBB.....",
+"...BBBBBBBBBB...",
+"..BBBBBBBBBBBB..",
+"..BBEEBBBBEEBB..",
+"..BBEEBBBBEEBB..",
+".BBBBBBBBBBBBBB.",
+".BBBBBBMMBBBBBB.",
+".BBBBBBMMBBBBBB.",
+".BBBBBBBBBBBBBB.",
+".BBBBBBBBBBBBBB.",
+".BBDBBDBBDBBDBB.",
+".BB.BB.BB.BB.BB.",
+"................",
+"................",
+"................"])},
+{ id:"golem",   name:"岩石巨人", tier:4, baseAtk:10,
+  palette:{ G:"#9aa0a6", D:"#5f6368", E:"#ffd43b", M:"#3c4043" },
+  rows: normRows([
+"...GGGGGGGGGG...",
+"...GDDDDDDDDG...",
+"...GDEEGGEEDG...",
+"...GDDDDDDDDG...",
+"...GGGMMMMGGG...",
+"..GGGGGGGGGGGG..",
+".GGDGGGGGGGGDGG.",
+".GDG.GGGGGG.GDG.",
+".GDG.GDDDDG.GDG.",
+".GGG.GDDDDG.GGG.",
+"....GGGGGGGG....",
+"....GDG..GDG....",
+"....GDG..GDG....",
+"...GGGG..GGGG...",
+"................",
+"................"])},
+{ id:"dragon",  name:"小飛龍", tier:4, baseAtk:12,
+  palette:{ G:"#40c057", D:"#2b8a3e", W:"#e03131", Y:"#ffd43b", E:"#16181d", B:"#ffffff" },
+  rows: normRows([
+"..........WW....",
+".........WWWW...",
+"..YY.....WWWW...",
+".YGGG...WWWW....",
+"YGGEGG..WWW.....",
+".GGGGGG.WW......",
+"..BGGGGGGGGG....",
+"..BGGGGGGGGGG...",
+"...GGDDGGGGGGG..",
+"....GGGDDGGGGG..",
+".....GGGGGGGG...",
+"......DGG.DGG...",
+"......DG...DG...",
+".....DDG..DDG...",
+"................",
+"................"])},
+{ id:"demon",   name:"魔王大人", tier:5, baseAtk:15,
+  palette:{ K:"#3b0a45", R:"#e11d48", E:"#ffe066", C:"#ffd43b", M:"#ff8787" },
+  rows: normRows([
+"..R...CCCC...R..",
+".RR..CCCCCC..RR.",
+".RR..KKKKKK..RR.",
+"..R.KKKKKKKK.R..",
+"..RKKEEKKEEKKR..",
+"..RKKEEKKEEKKR..",
+"...KKKKKKKKKK...",
+"...KKMMMMMMKK...",
+"..KKKKKKKKKKKK..",
+".RKKKKKKKKKKKKR.",
+".RKKKKKKKKKKKKR.",
+".RRKKKKKKKKKKRR.",
+"..RKKKK..KKKKR..",
+"...KKK....KKK...",
+"..KKKK....KKKK..",
+"................"])}
+];
+
+/* ───────────────────────────────
+   5. 遊戲狀態 & 存檔
+─────────────────────────────── */
+const SAVE_KEY = "wordRPG_save_v1";
+const WORDS_KEY = "wordRPG_words_v1";
+const DEFAULT_WORDS = ["大","小","上","下","山","水","火","天","中文","學生","朋友","快樂"];
+
+/* 內建各年級參考字表（依國小課程常見程度整理，非特定出版社版本） */
+const PRESET_WORDS = {
+  g1: ["一","二","三","四","五","六","七","八","九","十",
+       "大","小","上","下","天","地","人","日","月","水",
+       "火","木","山","石","田","土","口","耳","目","手",
+       "足","心","王","白","竹","米","花","草","魚","鳥",
+       "牛","羊","犬","貝","見","立","走","出","入","門",
+       "中","生","好","不","你","我","他","的","了","子",
+       "爸","媽","春","風"],
+  g2: ["東","西","南","北","春","夏","秋","冬","雨","雲",
+       "雪","電","早","午","晚","年","星","空","光","明",
+       "朋","友","兄","弟","姐","妹","家","學","校","老",
+       "師","同","書","讀","寫","字","話","語","文","車",
+       "船","馬","路","街","市","買","賣","錢","分","多",
+       "少","長","短","高","低","快","慢","新","舊","前",
+       "後","左","右","很"],
+  g3: ["學校","教室","功課","考試","練習","認真","努力","進步","幫忙","合作",
+       "快樂","難過","生氣","害怕","勇敢","誠實","禮貌","安靜","乾淨","整齊",
+       "健康","運動","遊戲","比賽","唱歌","跳舞","故事","公園","動物","植物",
+       "昆蟲","蝴蝶","螞蟻","蜜蜂","青蛙","兔子","猴子","大象","獅子","老虎"],
+  g4: ["環境","保護","資源","回收","節約","能源","颱風","地震","天氣","溫度",
+       "季節","旅行","風景","海洋","河流","森林","沙漠","城市","鄉村","交通",
+       "安全","規則","習慣","態度","責任","感謝","尊重","關心","照顧","溝通",
+       "討論","報告","記錄","觀察","實驗","發現","發明","科學","歷史","文化"],
+  g5: ["欣賞","讚美","鼓勵","批評","建議","選擇","決定","堅持","放棄","挑戰",
+       "克服","困難","挫折","成功","失敗","經驗","教訓","智慧","知識","學問",
+       "思考","想像","創造","表達","演講","閱讀","寫作","成語","諺語","傳統",
+       "現代","社會","經濟","法律","權利","義務","民主","自由","和平","團結"],
+  g6: ["抽象","具體","邏輯","推理","分析","歸納","假設","證明","結論","議題",
+       "爭議","觀點","立場","客觀","主觀","偏見","包容","多元","尊嚴","正義",
+       "公平","犧牲","奉獻","志願","理想","抱負","使命","承諾","誠信","謙虛",
+       "驕傲","慚愧","感慨","憧憬","抉擇","蛻變","堅毅","溫柔","燦爛","遼闊"]
+};
+
+const P = {  // 玩家
+  level:1, exp:0, hp:30, maxHp:30, atk:5, def:1, pts:0, wordIndex:0
+};
+let words = DEFAULT_WORDS.slice();
+
+function expNeed(){ return 20 + P.level*15; }
+
+function saveGame(){
+  try{
+    localStorage.setItem(SAVE_KEY, JSON.stringify(P));
+    localStorage.setItem(WORDS_KEY, JSON.stringify(words));
+  }catch(e){ console.warn("localStorage 儲存失敗", e); }
+}
+function loadGame(){
+  try{
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY)||"null");
+    if (s) Object.assign(P, s);
+    const w = JSON.parse(localStorage.getItem(WORDS_KEY)||"null");
+    if (Array.isArray(w) && w.length) words = w;
+  }catch(e){ console.warn("讀取存檔失敗", e); }
+  P.hp = clamp(P.hp, 1, P.maxHp);
+  P.wordIndex = P.wordIndex % words.length;
+}
+
+function refreshHUD(){
+  $("lvBadge").textContent = "Lv."+P.level;
+  $("hpText").textContent = P.hp+" / "+P.maxHp;
+  $("hpBar").style.width = (100*P.hp/P.maxHp)+"%";
+  $("expText").textContent = P.exp+" / "+expNeed();
+  $("expBar").style.width = (100*P.exp/expNeed())+"%";
+  $("atkText").textContent = P.atk;
+  $("defText").textContent = P.def;
+  $("ptsText").textContent = P.pts;
+  $("shopPts").textContent = P.pts;
+}
+
+function gainExp(n){
+  P.exp += n;
+  while (P.exp >= expNeed()){
+    P.exp -= expNeed();
+    P.level++;
+    P.maxHp += 8; P.atk += 2; P.def += 1;
+    P.hp = P.maxHp;
+    sfx.levelup();
+    addFloat(canvasW*0.24, heroY()-70, "LEVEL UP!", "#ffd43b", 22);
+    toast("🎉 升級！Lv."+P.level+"　全能力提升，HP 全滿！", 2600);
+  }
+  refreshHUD(); saveGame();
+}
+
+/* ───────────────────────────────
+   6. 怪物 & 戰鬥
+─────────────────────────────── */
+const battle = {
+  monster:null, mHp:0, mMaxHp:0, mAtk:0,
+  round:0,               // 成功攻擊回合計數（每 2 回合怪物反擊）
+  heroAnim:0, monAnim:0, heroHit:0, monHit:0, shake:0,
+  floats:[], over:false
+};
+
+function maxTierFor(level){ return clamp(1+Math.floor((level-1)/2), 1, 5); }
+
+function pickMonster(){
+  const mt = maxTierFor(P.level);
+  const pool = MONSTERS.filter(m=>m.tier<=mt);
+  // 等級越高，越偏向高階怪：權重 = tier（且最高階再加權）
+  const weights = pool.map(m => m.tier + (m.tier===mt?2:0));
+  let sum = weights.reduce((a,b)=>a+b,0), r = Math.random()*sum;
+  for (let i=0;i<pool.length;i++){ r -= weights[i]; if (r<=0) return pool[i]; }
+  return pool[pool.length-1];
+}
+
+function spawnMonster(){
+  const m = pickMonster();
+  battle.monster = m;
+  battle.mMaxHp = P.atk * randInt(8,10);       // 需寫對 8~10 個字詞
+  battle.mHp = battle.mMaxHp;
+  battle.mAtk = Math.round(m.baseAtk * (1 + P.level*0.15));  // 怪物隨玩家等級變強
+  battle.round = 0; battle.over = false;
+  toast("野生的【"+m.name+"】（階級 "+"★".repeat(m.tier)+"）出現了！", 2400);
+}
+
+function playerAttack(word){
+  battle.heroAnim = 1; battle.monHit = 1; battle.shake = 6;
+  sfx.attack();
+  const dmg = P.atk;
+  battle.mHp = Math.max(0, battle.mHp - dmg);
+  addFloat(canvasW*0.74, monY()-70, "-"+dmg, "#ff5d5d", 20);
+  const gainedPts = 10 + Array.from(word).length*2;
+  P.pts += gainedPts;
+  gainExp(5 + Array.from(word).length*3);
+  addFloat(canvasW*0.24, heroY()-60, "+"+gainedPts+"⭐", "#ffd43b", 15);
+
+  if (battle.mHp <= 0){
+    monsterDefeated();
+  } else {
+    battle.round++;
+    if (battle.round % 2 === 0){          // 每 2 回合怪物反擊一次
+      setTimeout(monsterAttack, 700);
+    }
+  }
+  refreshHUD(); saveGame();
+}
+
+function monsterAttack(){
+  if (battle.over || !battle.monster) return;
+  battle.monAnim = 1; battle.heroHit = 1; battle.shake = 8;
+  sfx.hurt();
+  const dmg = Math.max(1, battle.mAtk - P.def);
+  P.hp = Math.max(0, P.hp - dmg);
+  addFloat(canvasW*0.24, heroY()-70, "-"+dmg, "#ff8787", 20);
+  refreshHUD(); saveGame();
+  if (P.hp <= 0) playerDefeated();
+}
+
+function monsterDefeated(){
+  battle.over = true;
+  const m = battle.monster;
+  const bonusPts = 20 + m.tier*15;
+  const bonusExp = 12 + m.tier*8;
+  P.pts += bonusPts;
+  sfx.win();
+  showOverlay("🏆 打倒了「"+m.name+"」！",
+    "獲得勝利獎勵：+"+bonusPts+" ⭐、+"+bonusExp+" EXP", "下一隻怪物！", ()=>{
+      gainExp(bonusExp);
+      spawnMonster();
+    });
+  refreshHUD(); saveGame();
+}
+
+function playerDefeated(){
+  battle.over = true;
+  sfx.miss();
+  showOverlay("😵 體力用完了…",
+    "別擔心！等級、EXP、積分通通保留。休息一下，本場戰鬥重新開始！", "再挑戰一次！", ()=>{
+      P.hp = P.maxHp;               // 只重來本場戰鬥，不損失成長
+      refreshHUD(); saveGame();
+      spawnMonster();
+    });
+}
+
+function showOverlay(title, text, btnLabel, cb){
+  $("overlayTitle").textContent = title;
+  $("overlayText").textContent = text;
+  $("overlayBtn").textContent = btnLabel;
+  $("overlay").style.display = "flex";
+  $("overlayBtn").onclick = ()=>{ $("overlay").style.display="none"; cb && cb(); };
+}
+
+/* ───────────────────────────────
+   7. Canvas 渲染
+─────────────────────────────── */
+const cvs = $("battleCanvas"), ctx = cvs.getContext("2d");
+const canvasW = cvs.width, canvasH = cvs.height;
+ctx.imageSmoothingEnabled = false;
+const GROUND = canvasH - 44;
+function heroY(){ return GROUND; }
+function monY(){ return GROUND; }
+
+function addFloat(x,y,text,color,size){
+  battle.floats.push({x,y,text,color,size:size||16,t:1});
+}
+
+function drawSprite(spr, x, y, scale, flip, tint){
+  // (x,y) = 底部中心
+  const rows = spr.rows, pal = spr.palette;
+  const w = 16*scale, h = 16*scale;
+  ctx.save();
+  ctx.translate(x, y);
+  if (flip) ctx.scale(-1,1);
+  for (let r=0;r<16;r++){
+    for (let c=0;c<16;c++){
+      const ch = rows[r][c];
+      if (ch==="." || ch===" ") continue;
+      let col = pal[ch] || "#f0f";
+      ctx.fillStyle = col;
+      ctx.fillRect(-w/2 + c*scale, -h + r*scale, scale, scale);
+    }
+  }
+  if (tint>0){ // 受擊變白閃爍
+    ctx.globalAlpha = tint*0.75;
+    ctx.globalCompositeOperation = "source-atop";
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(-w/2, -h, w, h);
+  }
+  ctx.restore();
+}
+
+let clouds = [];
+for (let i=0;i<4;i++) clouds.push({ x:Math.random()*canvasW, y:20+Math.random()*60, s:0.7+Math.random()*0.8, v:0.1+Math.random()*0.15 });
+
+function drawBG(t){
+  const g = ctx.createLinearGradient(0,0,0,GROUND);
+  g.addColorStop(0,"#7ec9ff"); g.addColorStop(1,"#d9f2ff");
+  ctx.fillStyle = g; ctx.fillRect(0,0,canvasW,GROUND);
+  // 太陽
+  ctx.fillStyle = "#ffe066";
+  ctx.fillRect(canvasW-92, 20, 40, 40);
+  ctx.fillStyle = "#ffd43b";
+  ctx.fillRect(canvasW-84, 28, 24, 24);
+  // 雲
+  ctx.fillStyle = "rgba(255,255,255,.92)";
+  for (const c of clouds){
+    c.x -= c.v; if (c.x < -90) c.x = canvasW+60;
+    const s=c.s;
+    ctx.fillRect(c.x, c.y, 56*s, 14*s);
+    ctx.fillRect(c.x+10*s, c.y-10*s, 30*s, 12*s);
+  }
+  // 遠山
+  ctx.fillStyle = "#a4e08c";
+  for (let i=0;i<6;i++){
+    const bx = i*140-30;
+    ctx.beginPath();
+    ctx.moveTo(bx, GROUND); ctx.lineTo(bx+70, GROUND-58); ctx.lineTo(bx+140, GROUND);
+    ctx.closePath(); ctx.fill();
+  }
+  // 地面
+  ctx.fillStyle = "#6fbf4d"; ctx.fillRect(0, GROUND, canvasW, canvasH-GROUND);
+  ctx.fillStyle = "#5aa93e";
+  for (let x=0;x<canvasW;x+=26) ctx.fillRect(x+((x/26)%2?8:0), GROUND, 14, 6);
+  ctx.fillStyle = "#8a5a2b"; ctx.fillRect(0, GROUND+18, canvasW, canvasH-GROUND-18);
+}
+
+function drawHpBar(x, y, w, cur, max, label, colA, colB){
+  ctx.fillStyle = "rgba(20,23,43,.85)";
+  ctx.fillRect(x-2, y-2, w+4, 12+4);
+  ctx.fillStyle = "#4b4b57"; ctx.fillRect(x, y, w, 12);
+  const pct = max>0 ? cur/max : 0;
+  const g = ctx.createLinearGradient(0,y,0,y+12);
+  g.addColorStop(0,colA); g.addColorStop(1,colB);
+  ctx.fillStyle = g; ctx.fillRect(x, y, Math.round(w*pct), 12);
+  ctx.fillStyle = "#fff"; ctx.font = "bold 11px sans-serif";
+  ctx.textAlign="center"; ctx.fillText(label, x+w/2, y+10);
+}
+
+function render(t){
+  const shk = battle.shake>0 ? (Math.random()*battle.shake - battle.shake/2) : 0;
+  battle.shake = Math.max(0, battle.shake - 0.5);
+  ctx.save();
+  ctx.translate(shk, 0);
+  drawBG(t);
+
+  const bob = Math.sin(t/350)*3;
+  // 影子
+  ctx.fillStyle = "rgba(0,0,0,.22)";
+  ctx.beginPath(); ctx.ellipse(canvasW*0.24, GROUND+8, 44, 8, 0, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(canvasW*0.74, GROUND+8, 48, 9, 0, 0, Math.PI*2); ctx.fill();
+
+  // 英雄（攻擊時向前衝）
+  battle.heroAnim = Math.max(0, battle.heroAnim - 0.05);
+  battle.monAnim  = Math.max(0, battle.monAnim  - 0.05);
+  battle.heroHit  = Math.max(0, battle.heroHit  - 0.06);
+  battle.monHit   = Math.max(0, battle.monHit   - 0.06);
+  const heroLunge = Math.sin(battle.heroAnim*Math.PI) * 70;
+  const monLunge  = Math.sin(battle.monAnim*Math.PI) * 70;
+
+  drawSprite(HERO, canvasW*0.24 + heroLunge, GROUND+8 + bob*0.6, 6, false, battle.heroHit);
+
+  const m = battle.monster;
+  if (m){
+    const scale = 6 + m.tier;   // 階級越高越大隻
+    drawSprite(m, canvasW*0.74 - monLunge, GROUND+8 + bob, scale, false, battle.monHit);
+    // 怪物名 & 血條
+    ctx.fillStyle = "#14172b"; ctx.font = "bold 14px sans-serif"; ctx.textAlign="center";
+    ctx.fillText(m.name+"　"+"★".repeat(m.tier), canvasW*0.74, 24);
+    drawHpBar(canvasW*0.74-70, 32, 140, battle.mHp, battle.mMaxHp,
+      battle.mHp+" / "+battle.mMaxHp, "#ff9b9b", "#f03e3e");
+  }
+  // 玩家血條（畫面內也放一份，戰鬥氣氛）
+  drawHpBar(canvasW*0.24-70, 32, 140, P.hp, P.maxHp, "勇者 HP", "#8ce8a8", "#37b24d");
+
+  // 漂浮文字
+  for (const f of battle.floats){
+    f.y -= 0.9; f.t -= 0.014;
+    ctx.globalAlpha = clamp(f.t,0,1);
+    ctx.fillStyle = f.color; ctx.font = "bold "+f.size+"px sans-serif"; ctx.textAlign="center";
+    ctx.strokeStyle="#14172b"; ctx.lineWidth=3;
+    ctx.strokeText(f.text, f.x, f.y); ctx.fillText(f.text, f.x, f.y);
+    ctx.globalAlpha = 1;
+  }
+  battle.floats = battle.floats.filter(f=>f.t>0);
+  ctx.restore();
+  requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+
+/* ───────────────────────────────
+   8. 題目流程（循序題庫 + 逐字書寫）
+─────────────────────────────── */
+const Q = { word:"", chars:[], zy:[], charIdx:0, writer:null, quizActive:false };
+
+function nextQuestion(){
+  // 依家長設定的順序循環出題（絕不隨機）
+  if (!words.length) words = DEFAULT_WORDS.slice();
+  const raw = words[P.wordIndex % words.length];
+  P.wordIndex = (P.wordIndex + 1) % words.length;
+  saveGame();
+
+  const chars = Array.from(raw).filter(isCJK);
+  if (!chars.length){
+    console.warn("[題庫] 題目不含漢字，跳過：", raw);
+    toast("題目「"+raw+"」不含漢字，已跳過");
+    return nextQuestion();
+  }
+  Q.word = chars.join("");
+  Q.chars = chars;
+  Q.zy = wordToZhuyin(Q.word);
+  Q.charIdx = 0;
+  renderZhuyinRow();
+  startCharQuiz();
+}
+
+function renderZhuyinRow(){
+  const row = $("zhuyinRow");
+  row.innerHTML = "";
+  Q.chars.forEach((ch,i)=>{
+    const card = document.createElement("div");
+    card.className = "charCard" + (i===Q.charIdx?" current":"") + (i<Q.charIdx?" done":"");
+    const g = document.createElement("div");
+    g.className = "glyph";
+    g.textContent = i < Q.charIdx ? ch : "？";   // 完成的字揭曉，未完成隱藏
+    const z = document.createElement("div");
+    const info = Q.zy[i];
+    if (info && info.ok){ z.className="zy"; z.textContent = info.zy; }
+    else { z.className="zy fallback"; z.textContent = info ? info.py : "？"; }
+    card.appendChild(g); card.appendChild(z);
+    row.appendChild(card);
+  });
+}
+
+function setWriterMsg(html, showSkip){
+  const box = $("writerMsg");
+  if (html){ box.innerHTML = html; box.style.display = "flex"; }
+  else { box.style.display = "none"; }
+  $("btnSkip").style.display = showSkip ? "" : "none";
+}
+
+function destroyWriter(){
+  $("writerTarget").innerHTML = "";
+  Q.writer = null; Q.quizActive = false;
+}
+
+function startCharQuiz(){
+  destroyWriter();
+  setWriterMsg("", false);
+  renderZhuyinRow();
+  const ch = Q.chars[Q.charIdx];
+  $("hudMsg").textContent = "第 "+(Q.charIdx+1)+" / "+Q.chars.length+" 個字：照著筆順寫出這個注音的國字！";
+
+  if (!HZ){
+    setWriterMsg("😢 Hanzi Writer 載入失敗<br>請確認網路連線後重新整理頁面", true);
+    return;
+  }
+  const size = $("writerTarget").clientWidth || 250;
+  try{
+    Q.writer = HZ.create("writerTarget", ch, {
+      width: size, height: size, padding: 10,
+      showCharacter: false,          // 隱藏國字
+      showOutline: false,            // 不顯示淡外框，完全靠記憶書寫
+      showHintAfterMisses: 3,        // 寫錯 3 次才閃現該畫提示
+      leniency: 1.25,                // 對學童較寬鬆
+      strokeColor: "#2b2f4a",
+      outlineColor: "#e3ddc8",
+      drawingColor: "#4c6ef5",
+      drawingWidth: 22,
+      highlightOnComplete: true,
+      // 自訂字形載入（fetch + 錯誤處理，查無資料不可卡死）
+      charDataLoader: function(char, onComplete){
+        fetch("https://cdn.jsdelivr.net/npm/hanzi-writer-data@2.0/" + encodeURIComponent(char) + ".json")
+          .then(r => { if (!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+          .then(onComplete)
+          .catch(err => {
+            console.warn("[HanziWriter] 查無「"+char+"」的字形資料：", err);
+            onCharDataFail(char);
+          });
+      },
+      onLoadCharDataError: function(err){
+        console.warn("[HanziWriter] 字形資料載入錯誤：", err);
+        onCharDataFail(ch);
+      }
+    });
+    startQuiz();
+  }catch(e){
+    console.error("[HanziWriter] 建立失敗：", e);
+    onCharDataFail(ch);
+  }
+}
+
+function onCharDataFail(char){
+  destroyWriter();
+  setWriterMsg("😢 找不到「"+char+"」的筆順資料<br><small>可能是網路問題或此字無資料</small>", true);
+  toast("查無「"+char+"」的筆順資料，可按「跳過此字」");
+}
+
+function startQuiz(){
+  if (!Q.writer) return;
+  Q.quizActive = true;
+  Q.writer.quiz({
+    onCorrectStroke: ()=> sfx.stroke(),
+    onMistake: (info)=>{
+      sfx.miss();
+      // 不懲罰：不扣分不扣血，只提示
+      if (info && info.mistakesOnStroke===2)
+        $("hudMsg").textContent = "沒關係，再試一次！再寫錯一次會出現這一畫的提示喔。";
+    },
+    onComplete: ()=>{
+      Q.quizActive = false;
+      sfx.correct();
+      charDone();
+    }
+  });
+}
+
+function charDone(){
+  Q.charIdx++;
+  if (Q.charIdx >= Q.chars.length){
+    // 整個詞完成 → 一次成功攻擊
+    renderZhuyinRow();
+    $("hudMsg").textContent = "太棒了！「"+Q.word+"」全部寫對，發動攻擊！";
+    setTimeout(()=>{
+      playerAttack(Q.word);
+      setTimeout(nextQuestion, 650);
+    }, 450);
+  } else {
+    $("hudMsg").textContent = "很好！繼續寫下一個字！";
+    setTimeout(startCharQuiz, 500);
+  }
+}
+
+/* 提示按鈕：播放筆順動畫後重新測驗 */
+$("btnHint").addEventListener("click", ()=>{
+  if (!Q.writer){ toast("目前沒有可示範的字"); return; }
+  Q.quizActive = false;
+  Q.writer.cancelQuiz();
+  $("hudMsg").textContent = "看好囉～示範結束後換你寫！";
+  Q.writer.animateCharacter({
+    onComplete: ()=> setTimeout(()=>{
+      Q.writer.hideCharacter();
+      startQuiz();
+      $("hudMsg").textContent = "換你了！照剛剛的筆順寫寫看。";
+    }, 400)
+  });
+});
+
+/* 跳過按鈕：僅於字形資料載入失敗時出現 */
+$("btnSkip").addEventListener("click", ()=>{
+  setWriterMsg("", false);
+  charDone();
+});
+
+/* ───────────────────────────────
+   9. 家長設定 & 商店
+─────────────────────────────── */
+$("btnParent").addEventListener("click", ()=>{
+  $("wordInput").value = words.join(", ");
+  $("parentModal").style.display = "flex";
+});
+$("btnParentClose").addEventListener("click", ()=> $("parentModal").style.display="none");
+$("btnPreset").addEventListener("click", ()=>{
+  const key = $("presetSel").value;
+  const list = PRESET_WORDS[key];
+  if (!list){ toast("找不到這個字表"); return; }
+  $("wordInput").value = list.join(", ");
+  toast("已帶入 "+list.length+" 題，可自行增刪後按「儲存題庫」");
+});
+$("btnDefaultWords").addEventListener("click", ()=> $("wordInput").value = DEFAULT_WORDS.join(", "));
+$("btnParentSave").addEventListener("click", ()=>{
+  const raw = $("wordInput").value;
+  const list = raw.split(/[,，、\n]+/)
+    .map(s=>Array.from(s.trim()).filter(isCJK).join(""))
+    .filter(s=>s.length>0);
+  if (!list.length){ toast("請至少輸入一個漢字或詞彙"); return; }
+  words = list;
+  P.wordIndex = 0;
+  saveGame();
+  $("parentModal").style.display="none";
+  toast("題庫已更新，共 "+words.length+" 題，從第一題開始！");
+  nextQuestion();
+});
+
+$("btnShop").addEventListener("click", ()=>{ refreshHUD(); $("shopModal").style.display="flex"; });
+$("btnShopClose").addEventListener("click", ()=> $("shopModal").style.display="none");
+document.querySelectorAll("[data-buy]").forEach(btn=>{
+  btn.addEventListener("click", ()=>{
+    const kind = btn.dataset.buy;
+    const cost = kind==="potion" ? 30 : 80;
+    if (P.pts < cost){ toast("積分不夠，再多寫幾個字吧！"); return; }
+    if (kind==="potion"){
+      if (P.hp >= P.maxHp){ toast("HP 已經全滿囉！"); return; }
+      P.pts -= cost; P.hp = clamp(P.hp+20, 0, P.maxHp);
+      addFloat(canvasW*0.24, heroY()-70, "+20 HP", "#37b24d", 18);
+      toast("🧪 喝下體力藥水，HP +20！");
+    } else if (kind==="atk"){
+      P.pts -= cost; P.atk += 1;
+      toast("💪 力量手環發光了！ATK 永久 +1");
+    } else if (kind==="def"){
+      P.pts -= cost; P.def += 1;
+      toast("🛡️ 裝備鐵盾！DEF 永久 +1");
+    }
+    sfx.buy();
+    refreshHUD(); saveGame();
+  });
+});
+
+/* ───────────────────────────────
+   10. 啟動
+─────────────────────────────── */
+loadGame();
+refreshHUD();
+spawnMonster();
+nextQuestion();
+</script>
+</body>
+</html>
